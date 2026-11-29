@@ -42,9 +42,33 @@ function structureOf(slides) {
   return JSON.stringify(slides.map((s) => [s.kind, s.title, s.blocks.map((b) => [b.type, b.level, b.text])]));
 }
 
-const HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/s;
-const LIST_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]+(.*?))?[ \t]*$/s;
-const BREAK_RE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const HEADING_RE = /^ {0,3}(#{1,6})(?![^ \t])/;
+const LIST_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])(?![^ \t])/;
+
+function trimSpaceTab(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && (text[start] === ' ' || text[start] === '\t')) start += 1;
+  while (end > start && (text[end - 1] === ' ' || text[end - 1] === '\t')) end -= 1;
+  return text.slice(start, end);
+}
+
+function matchHeading(line) {
+  const m = HEADING_RE.exec(line);
+  return m && { hashes: m[1], text: trimSpaceTab(line.slice(m[0].length)) };
+}
+
+function matchListItem(line) {
+  const m = LIST_RE.exec(line);
+  return m && { indent: m[1], marker: m[2], text: trimSpaceTab(line.slice(m[0].length)) };
+}
+
+function isBreakLine(line) {
+  const body = line.replace(/^ {0,3}/, '');
+  if (!'-*_'.includes(body[0] || ' ')) return false;
+  const marks = body.replace(/[ \t]/g, '');
+  return marks.length >= 3 && marks === body[0].repeat(marks.length);
+}
 
 function expandTabs(line) {
   let out = '';
@@ -80,10 +104,10 @@ function parseMarkdown(md) {
     if (stripped.length > 1 && stripped[0] === '\\' && MD_ESCAPE_CHARS.includes(stripped[1])) {
       text = stripped.slice(1);
     } else {
-      let m = line.match(HEADING_RE);
-      if (m) {
-        const kind = SLIDE_KIND_BY_HEADING_LEVEL[m[1].length];
-        const title = cleanLine(m[2] || '');
+      const heading = matchHeading(line);
+      if (heading) {
+        const kind = SLIDE_KIND_BY_HEADING_LEVEL[heading.hashes.length];
+        const title = cleanLine(heading.text);
         if (kind) {
           current = { kind, title, blocks: [], line: lineno };
           slides.push(current);
@@ -95,20 +119,20 @@ function parseMarkdown(md) {
         prevHeading = true;
         return;
       }
-      if (BREAK_RE.test(line)) {
+      if (isBreakLine(line)) {
         stack = [];
         prevBlank = true;
         return;
       }
-      m = line.match(LIST_RE);
-      if (m) {
-        const indent = m[1].length;
+      const item = matchListItem(line);
+      if (item) {
+        const indent = item.indent.length;
         while (stack.length && stack[stack.length - 1] > indent) stack.pop();
         if (stack.length && stack[stack.length - 1] === indent) stack.pop();
         const level = Math.min(stack.length, MAX_LEVEL);
         stack.push(indent);
-        const type = '-*+'.includes(m[2]) ? BLOCK_BULLET : BLOCK_NUMBER;
-        slideFor(lineno).blocks.push({ type, level, text: cleanLine(m[3] || '') });
+        const type = '-*+'.includes(item.marker) ? BLOCK_BULLET : BLOCK_NUMBER;
+        slideFor(lineno).blocks.push({ type, level, text: cleanLine(item.text) });
         prevBlank = false;
         prevHeading = false;
         return;
@@ -138,7 +162,7 @@ function slideLines(md) {
 
 function escapeLine(text) {
   if ((text.length > 1 && text[0] === '\\' && MD_ESCAPE_CHARS.includes(text[1]))
-      || HEADING_RE.test(text) || LIST_RE.test(text) || BREAK_RE.test(text)) {
+      || HEADING_RE.test(text) || LIST_RE.test(text) || isBreakLine(text)) {
     return `\\${text}`;
   }
   return text;
@@ -272,9 +296,8 @@ function normalizeDesigns(raw, images) {
   Object.entries(raw).forEach(([kind, props]) => {
     if (!KINDS.includes(kind) || !isRecord(props)) return;
     const design = designs[kind];
-    Object.entries(props).forEach(([prop, value]) => {
-      if (validDesignValue(prop, value, images || {})) design[prop] = value;
-    });
+    const valid = (prop) => Object.hasOwn(props, prop) && validDesignValue(prop, props[prop], images || {});
+    Object.assign(design, Object.fromEntries(Object.entries(design).map(([prop, value]) => [prop, valid(prop) ? props[prop] : value])));
     design.footer_text = cleanLine(design.footer_text.replace(/\n/g, ' '));
     if (design.bg_color) design.bg_color = design.bg_color.toUpperCase();
   });
@@ -1556,20 +1579,20 @@ function slideIndexAtLine(lines, line) {
   return Math.max(index, lines.length ? 0 : -1);
 }
 
-const HEADING_LINE_RE = /^( {0,3})(#{1,6})([ \t].*)?$/;
-const LIST_LINE_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t].*)?$/;
+const LINE_BREAK_CHARS_RE = /[\n\r\u2028\u2029]/;
 const ESCAPED_LINE_RE = /^([ \t]*)(\\)([\\#\-*+_0-9].*)$/;
 
 function highlightLine(line) {
   let m = line.match(ESCAPED_LINE_RE);
   if (m) return [['text', m[1]], ['escape', m[2]], ['text', m[3]]];
-  m = line.match(HEADING_LINE_RE);
+  if (LINE_BREAK_CHARS_RE.test(line)) return [['text', line]];
+  m = HEADING_RE.exec(line);
   if (m) {
-    const cls = `h${Math.min(m[2].length, 4)}`;
-    return [['text', m[1]], [cls, m[2] + (m[3] || '')]];
+    const cls = `h${Math.min(m[1].length, 4)}`;
+    return [['text', m[0].slice(0, -m[1].length)], [cls, line.slice(m[0].length - m[1].length)]];
   }
-  m = line.match(LIST_LINE_RE);
-  if (m) return [['text', m[1]], ['marker', m[2]], ['text', m[3] || '']];
+  m = LIST_RE.exec(line);
+  if (m) return [['text', m[1]], ['marker', m[2]], ['text', line.slice(m[0].length)]];
   return [['text', line]];
 }
 

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 APP_NAME = "alternativa-ppt-libre"
 
@@ -14,6 +14,38 @@ CODEX_APPROVAL_MODE = "deny_all"
 
 MAX_REQUEST_CHARS = 20000
 MAX_MARKDOWN_CHARS = 200000
+
+NOT_BLANK_PATTERN = r"[^ \t\n\r\f\v]"
+
+EMPTY_REQUEST_MESSAGE = "Enter a request."
+LONG_REQUEST_MESSAGE = f"The request is too long (at most {MAX_REQUEST_CHARS} characters)."
+EMPTY_MARKDOWN_MESSAGE = "There is no markdown to revise."
+LONG_MARKDOWN_MESSAGE = f"The markdown is too long (at most {MAX_MARKDOWN_CHARS} characters)."
+
+VALIDATION_MESSAGES = {
+    ("request", "string_pattern_mismatch"): EMPTY_REQUEST_MESSAGE,
+    ("request", "string_too_long"): LONG_REQUEST_MESSAGE,
+    ("current", "string_pattern_mismatch"): EMPTY_MARKDOWN_MESSAGE,
+    ("current", "string_too_long"): LONG_MARKDOWN_MESSAGE,
+}
+
+GENERATE_ERROR_RESPONSES = {
+    400: {"description": "Bad request: empty or too long request or markdown, or an invalid body"},
+    502: {"description": "Codex could not write the markdown"},
+}
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+    "X-Permitted-Cross-Domain-Policies": "none",
+}
 
 # Rules of the markdown the app reads. Keep in sync with parseMarkdown in common.js.
 SYSTEM_PROMPT = """You write presentation slides as markdown for a slide app.
@@ -52,5 +84,5 @@ Current presentation:
 
 
 class GenerateRequest(BaseModel):
-    request: str
-    current: str | None = None
+    request: str = Field(max_length=MAX_REQUEST_CHARS, pattern=NOT_BLANK_PATTERN)
+    current: str | None = Field(default=None, max_length=MAX_MARKDOWN_CHARS, pattern=NOT_BLANK_PATTERN)

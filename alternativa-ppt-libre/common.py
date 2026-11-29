@@ -7,11 +7,17 @@ from data import (
     CODEX_REASONING_EFFORT,
     CODEX_SANDBOX,
     CONFIG_FILE,
+    EMPTY_MARKDOWN_MESSAGE,
+    EMPTY_REQUEST_MESSAGE,
+    LONG_MARKDOWN_MESSAGE,
+    LONG_REQUEST_MESSAGE,
     MAX_MARKDOWN_CHARS,
     MAX_REQUEST_CHARS,
     NEW_PROMPT,
+    NOT_BLANK_PATTERN,
     REVISE_PROMPT,
     SYSTEM_PROMPT,
+    VALIDATION_MESSAGES,
 )
 
 
@@ -31,18 +37,28 @@ def strip_code_fence(text: str) -> str:
 
 
 def build_prompt(request: str, current: str | None) -> str:
-    request = request.strip()
-    if not request:
-        raise ValueError("Enter a request.")
+    if not re.search(NOT_BLANK_PATTERN, request):
+        raise ValueError(EMPTY_REQUEST_MESSAGE)
     if len(request) > MAX_REQUEST_CHARS:
-        raise ValueError(f"The request is too long (at most {MAX_REQUEST_CHARS} characters).")
+        raise ValueError(LONG_REQUEST_MESSAGE)
+    request = request.strip()
     if current is None:
         return NEW_PROMPT.format(request=request)
-    if not current.strip():
-        raise ValueError("There is no markdown to revise.")
+    if not re.search(NOT_BLANK_PATTERN, current):
+        raise ValueError(EMPTY_MARKDOWN_MESSAGE)
     if len(current) > MAX_MARKDOWN_CHARS:
-        raise ValueError(f"The markdown is too long (at most {MAX_MARKDOWN_CHARS} characters).")
+        raise ValueError(LONG_MARKDOWN_MESSAGE)
     return REVISE_PROMPT.format(request=request, markdown=current)
+
+
+def validation_message(errors: list) -> str:
+    for error in errors:
+        loc = error.get("loc") or ("",)
+        message = VALIDATION_MESSAGES.get((loc[-1], error.get("type")))
+        if message:
+            return message
+    first = errors[0] if errors else {}
+    return f"Bad request: {first.get('msg', 'invalid body')}."
 
 
 def generate_markdown(request: str, current: str | None = None) -> str:

@@ -1,45 +1,26 @@
-// common.js
-// Markdown <-> PPTX (OOXML) conversion, in-memory deck editing, undo history, browser storage and
-// the helpers index.html uses (highlighting, cursor mapping, slide-block editing).
-// Definitions (templates, limits, lookup tables) are in data.js.
-//
-// The deck keeps the PPTX parts as XML in memory. Markdown edits are parsed and written into the
-// slide XML; slide edits change the XML and the markdown is regenerated from it.
-// DOMParser and XMLSerializer work on those XML documents only; the page itself is never touched.
-
-// A precondition of the request isn't met (e.g. nothing to undo).
 class UserError extends Error {}
 
-// --- text ---
-
-// Control characters XML 1.0 can't hold (tab and newline are handled separately).
 const CONTROL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
 
-// One line of slide text: control characters dropped, tabs as spaces, outer spaces trimmed.
 function cleanLine(text) {
   return text.replace(/\t/g, ' ').replace(CONTROL_RE, '').trim();
 }
 
-// Text with every line ending as "\n".
 function normalizeNewlines(text) {
   return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
 
-// Multi-line block text: each line cleaned, empty lines dropped.
 function cleanText(text) {
   return normalizeNewlines(text).split('\n').map(cleanLine).filter(Boolean).join('\n');
 }
 
-// Whether a value is an object with named properties.
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-// Brings blocks into the shape markdown can express: known types, list levels at most one
-// deeper than the list item before, single-line headings, no empty paragraphs.
 function normalizeBlocks(blocks) {
   const result = [];
-  let prevLevel = -1;  // level of the previous list item, -1 when the previous block isn't one
+  let prevLevel = -1;
   blocks.forEach((block) => {
     const type = BLOCK_TYPES.includes(block.type) ? block.type : BLOCK_PARA;
     let text = cleanText(String(block.text || ''));
@@ -57,18 +38,14 @@ function normalizeBlocks(blocks) {
   return result;
 }
 
-// Slide content compared when deciding whether markdown and slides agree (ids and lines ignored).
 function structureOf(slides) {
   return JSON.stringify(slides.map((s) => [s.kind, s.title, s.blocks.map((b) => [b.type, b.level, b.text])]));
 }
-
-// --- markdown -> slides ---
 
 const HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/s;
 const LIST_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]+(.*?))?[ \t]*$/s;
 const BREAK_RE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 
-// A line with its tabs expanded to columns of four.
 function expandTabs(line) {
   let out = '';
   for (let i = 0; i < line.length; i += 1) {
@@ -77,15 +54,12 @@ function expandTabs(line) {
   return out;
 }
 
-// Parses markdown into slides: "#" starts a title slide, "##" a chapter slide, "###" a normal
-// slide; deeper headings are sub headings inside the slide. Text before the first heading becomes an untitled normal slide.
-// Each slide is {kind, title, blocks, line} where line is its first markdown line (0-based).
 function parseMarkdown(md) {
   const slides = [];
   let current = null;
-  let stack = [];          // marker columns of the open list items
-  let prevBlank = true;    // previous line was empty (a paragraph can't continue)
-  let prevHeading = false; // previous line was a heading (a paragraph can't continue)
+  let stack = [];
+  let prevBlank = true;
+  let prevHeading = false;
 
   const slideFor = (lineno) => {
     if (current === null) {
@@ -158,14 +132,10 @@ function parseMarkdown(md) {
   return slides;
 }
 
-// First markdown line (0-based) of each slide.
 function slideLines(md) {
   return parseMarkdown(md).map((s) => s.line);
 }
 
-// --- slides -> markdown ---
-
-// Returns the text line, escaped when it would otherwise read as markdown structure.
 function escapeLine(text) {
   if ((text.length > 1 && text[0] === '\\' && MD_ESCAPE_CHARS.includes(text[1]))
       || HEADING_RE.test(text) || LIST_RE.test(text) || BREAK_RE.test(text)) {
@@ -174,11 +144,10 @@ function escapeLine(text) {
   return text;
 }
 
-// Markdown lines of one slide's body blocks.
 function blocksToLines(blocks) {
   const lines = [];
-  let counters = new Array(MAX_LEVEL + 1).fill(0); // number of the last numbered item per level
-  const widths = new Array(MAX_LEVEL + 1).fill(2); // marker width ("- " / "12. ") of the last item per level
+  let counters = new Array(MAX_LEVEL + 1).fill(0);
+  const widths = new Array(MAX_LEVEL + 1).fill(2);
   let prevList = false;
   blocks.forEach(({ type, level, text }) => {
     const isList = LIST_BLOCK_TYPES.includes(type);
@@ -209,7 +178,6 @@ function blocksToLines(blocks) {
   return lines;
 }
 
-// Markdown for slides ({kind, title, blocks}); the inverse of parseMarkdown.
 function slidesToMarkdown(slides) {
   const out = [];
   slides.forEach((slide) => {
@@ -221,9 +189,6 @@ function slidesToMarkdown(slides) {
   return out.length ? `${out.join('\n')}\n` : '';
 }
 
-// --- layouts ---
-
-// Every slide kind and slot on the default pattern.
 function defaultLayouts() {
   const layouts = {};
   KINDS.forEach((kind) => {
@@ -233,7 +198,6 @@ function defaultLayouts() {
   return layouts;
 }
 
-// Complete, valid choices from any input: unknown kinds, slots and patterns are ignored.
 function normalizeLayouts(raw) {
   const layouts = defaultLayouts();
   if (!isRecord(raw)) return layouts;
@@ -248,12 +212,10 @@ function normalizeLayouts(raw) {
 
 const COLOR_RE = /^[0-9A-Fa-f]{6}$/;
 
-// Whether a value is a usable color, or null for the theme's.
 function validColor(value) {
   return value === null || (typeof value === 'string' && COLOR_RE.test(value));
 }
 
-// Whether a text property value can be used for a text type.
 function validStyleValue(slot, prop, value) {
   if (prop === 'font') return value === null || FONT_CHOICES.includes(value);
   if (prop === 'size') return value === null || FONT_SIZE_CHOICES.includes(value);
@@ -264,7 +226,6 @@ function validStyleValue(slot, prop, value) {
   return false;
 }
 
-// Only the valid text properties: known slide kind and text type, usable value.
 function normalizeStyles(raw) {
   const styles = {};
   if (!isRecord(raw)) return styles;
@@ -286,20 +247,17 @@ function normalizeStyles(raw) {
   return styles;
 }
 
-// A text type's look on a slide kind: defaults with what was specified in the app applied.
 function textStyle(styles, kind, slot) {
   const specified = ((styles || {})[kind] || {})[slot] || {};
   return { ...TEXT_STYLE_DEFAULTS, ...TEXT_DEFAULTS[kind][slot], ...specified };
 }
 
-// Every slide kind with the default background and no footer.
 function defaultDesigns() {
   const designs = {};
   KINDS.forEach((kind) => { designs[kind] = { ...DESIGN_DEFAULTS }; });
   return designs;
 }
 
-// Whether a background / footer property value can be used.
 function validDesignValue(prop, value, images) {
   if (prop === 'bg_color') return validColor(value);
   if (prop === 'bg_image') return value === null || (typeof value === 'string' && Object.hasOwn(images, value));
@@ -308,8 +266,6 @@ function validDesignValue(prop, value, images) {
   return false;
 }
 
-// Complete background and footer settings from any input: unknown kinds and properties,
-// unusable values and images the deck doesn't hold are ignored.
 function normalizeDesigns(raw, images) {
   const designs = defaultDesigns();
   if (!isRecord(raw)) return designs;
@@ -325,7 +281,6 @@ function normalizeDesigns(raw, images) {
   return designs;
 }
 
-// Name of a background image, from its content; throws unless it is a PNG or JPEG of usable size.
 async function imageName(data) {
   if (data.length > MAX_IMAGE_BYTES) {
     throw new Error(`The image is too large (limit ${MAX_IMAGE_BYTES / (1024 * 1024)} MB).`);
@@ -337,12 +292,10 @@ async function imageName(data) {
   return `bg_${hex.slice(0, 32)}.${extension}`;
 }
 
-// Content type of a background image name.
 function imageContentType(name) {
   return IMAGE_CONTENT_TYPES[name.split('.').pop()];
 }
 
-// Only the images the settings use.
 function usedImages(designs, images) {
   const used = {};
   Object.values(designs).forEach(({ bg_image: name }) => {
@@ -351,12 +304,10 @@ function usedImages(designs, images) {
   return used;
 }
 
-// A background image as a blob the screen can make a URL for.
 function imageBlob(name, data) {
   return new Blob([data], { type: imageContentType(name) });
 }
 
-// A layout state with each kind's background image URL filled in from urls (image name -> URL).
 function withBackgroundUrls(layouts, urls) {
   const view = {};
   Object.entries(layouts.view).forEach(([kind, entry]) => {
@@ -365,21 +316,18 @@ function withBackgroundUrls(layouts, urls) {
   return { ...layouts, view };
 }
 
-// Nearest whole number; exact halves go to the even neighbour.
 function roundHalfEven(value) {
   const floor = Math.floor(value);
   if (value - floor !== 0.5) return Math.round(value);
   return floor % 2 === 0 ? floor : floor + 1;
 }
 
-// Text size (1/100 pt) of a body block: the specified or base size, deeper levels in the base ratio.
 function textSize(kind, level, style) {
   const base = BODY_SIZES[kind];
   if (!style.size) return base[level];
   return roundHalfEven((style.size * base[level]) / base[0] / 100) * 100;
 }
 
-// The look the screen draws for one slide kind under the chosen placement and text properties.
 function layoutView(layouts, styles, designs) {
   const view = {};
   const usedDesigns = designs || defaultDesigns();
@@ -404,7 +352,6 @@ function layoutView(layouts, styles, designs) {
   return view;
 }
 
-// Everything the layout dialog offers.
 function layoutCatalog() {
   const placements = {};
   KINDS.forEach((kind) => {
@@ -419,55 +366,42 @@ function layoutCatalog() {
   };
 }
 
-// --- XML helpers ---
-
-// Fills the {name} slots of a template.
 function fill(template, values) {
   return template.replace(/\{(\w+)\}/g, (slot, name) => (Object.hasOwn(values, name) ? values[name] : slot));
 }
 
-// Text as XML element content.
 function escapeXml(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// Text as an XML attribute value.
 function escapeAttr(text) {
   return escapeXml(text).replace(/"/g, '&quot;');
 }
 
-// Attributes as XML attribute text.
 function attrsText(attrs) {
   return Object.entries(attrs).map(([k, v]) => `${k}="${escapeAttr(v)}"`).join(' ');
 }
 
-// Parses XML text into its root element; throws when it is not well formed.
 function parseXml(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('Invalid XML.');
   return doc.documentElement;
 }
 
-// Parses XML bytes into their root element.
 function parseXmlBytes(data) {
   return parseXml(new TextDecoder().decode(data));
 }
 
-// XML text as the bytes of a standalone part.
 function xmlPart(xml) {
   return new TextEncoder().encode(XML_DECLARATION + xml);
 }
 
-// Serializes an element as a standalone UTF-8 XML part.
 function xmlBytes(root) {
   return xmlPart(new XMLSerializer().serializeToString(root));
 }
 
-// Document new elements are made in; they move to the tree they are added to.
 const xmlFactory = new DOMParser().parseFromString('<root/>', 'application/xml');
 
-// New element "a:p" with attributes, added to a parent when given. An attribute name
-// with a prefix ("r:id") goes in that namespace.
 function xmlElement(name, attrs, parent) {
   const el = xmlFactory.createElementNS(NS[name.split(':')[0]], name);
   Object.entries(attrs || {}).forEach(([key, value]) => {
@@ -478,31 +412,26 @@ function xmlElement(name, attrs, parent) {
   return el;
 }
 
-// Whether an element is "a:p".
 function isElement(el, name) {
   const [prefix, local] = name.split(':');
   return el.namespaceURI === NS[prefix] && el.localName === local;
 }
 
-// Direct children "a:p" of an element.
 function childrenOf(el, name) {
   return Array.from(el.children).filter((child) => isElement(child, name));
 }
 
-// First element down a path of direct children ("p:cSld", "p:spTree"), or null.
 function findChild(el, ...path) {
   let current = el;
   path.forEach((name) => { current = current && (childrenOf(current, name)[0] || null); });
   return current;
 }
 
-// All descendants "a:p" of an element, in document order.
 function descendantsOf(el, name) {
   const [prefix, local] = name.split(':');
   return Array.from(el.getElementsByTagNameNS(NS[prefix], local));
 }
 
-// Serializes a relationships part from {id: [type, target]}.
 function relsBytes(rels) {
   const items = Object.entries(rels)
     .map(([rid, [type, target]]) => `<Relationship ${attrsText({ Id: rid, Type: type, Target: target })}/>`)
@@ -510,7 +439,6 @@ function relsBytes(rels) {
   return xmlPart(`<Relationships xmlns="${NS.rel}">${items}</Relationships>`);
 }
 
-// Parses a relationships part into {id: [type, target]}.
 function parseRels(data) {
   const rels = {};
   childrenOf(parseXmlBytes(data), 'rel:Relationship').forEach((el) => {
@@ -519,19 +447,16 @@ function parseRels(data) {
   return rels;
 }
 
-// Folder of a package path ("" at the top).
 function dirName(path) {
   const cut = path.lastIndexOf('/');
   return cut < 0 ? '' : path.slice(0, cut);
 }
 
-// Path of the relationships part of a part ("ppt/slides/slide1.xml" -> "ppt/slides/_rels/slide1.xml.rels").
 function relsPath(part) {
   const folder = dirName(part);
   return folder ? `${folder}/_rels/${part.slice(folder.length + 1)}.rels` : `_rels/${part}.rels`;
 }
 
-// Resolves a relationship target against the folder of its source part.
 function resolvePart(sourcePart, target) {
   if (target.startsWith('/')) return target.replace(/^\/+/, '');
   const parts = [];
@@ -542,7 +467,6 @@ function resolvePart(sourcePart, target) {
   return parts.join('/');
 }
 
-// Path of a part relative to a folder.
 function relativePath(part, folder) {
   const from = folder ? folder.split('/') : [];
   const to = part.split('/');
@@ -551,15 +475,11 @@ function relativePath(part, folder) {
   return [...new Array(from.length - same).fill('..'), ...to.slice(same)].join('/');
 }
 
-// Next free "rIdN" in a relationships object.
 function nextRid(rels) {
   const numbers = Object.keys(rels).map((rid) => rid.match(/^rId(\d+)$/)).filter(Boolean).map((m) => Number(m[1]));
   return `rId${Math.max(0, ...numbers) + 1}`;
 }
 
-// --- paragraphs ---
-
-// Adds a run-properties element (a:rPr / a:endParaRPr) with a text style.
 function addRunProps(parent, tag, style) {
   const look = style || {};
   const attrs = { lang: TEXT_LANG, altLang: TEXT_ALT_LANG };
@@ -575,7 +495,6 @@ function addRunProps(parent, tag, style) {
   }
 }
 
-// Appends runs (and a:br for line breaks) for text to an a:p.
 function appendRuns(p, text, style) {
   (text ? text.split('\n') : []).forEach((line, i) => {
     if (i) addRunProps(xmlElement('a:br', {}, p), 'a:rPr', style);
@@ -586,9 +505,6 @@ function appendRuns(p, text, style) {
   addRunProps(p, 'a:endParaRPr', style);
 }
 
-// Builds the a:p of one body block. The block type is carried by real paragraph formatting:
-// buChar = bullet, buAutoNum = numbered, buNone with level 0 = sub heading, buNone with level 1 = plain text.
-// Everything else about the look comes from the slide kind's placement and text properties.
 function blockParagraph(block, kind, layouts, styles) {
   const p = xmlElement('a:p');
   const { type, level } = block;
@@ -615,14 +531,12 @@ function blockParagraph(block, kind, layouts, styles) {
   return p;
 }
 
-// Builds the a:p of a title (its look comes from the layout).
 function titleParagraph(title) {
   const p = xmlElement('a:p');
   appendRuns(p, title, null);
   return p;
 }
 
-// Text of an a:p (a:br as newlines).
 function paragraphText(p) {
   return Array.from(p.children).map((child) => {
     if (isElement(child, 'a:r') || isElement(child, 'a:fld')) {
@@ -632,7 +546,6 @@ function paragraphText(p) {
   }).join('');
 }
 
-// Reads one body a:p back into a block, or null for an empty plain paragraph.
 function readParagraph(p) {
   const ppr = findChild(p, 'a:pPr');
   const lvl = ppr ? ppr.getAttribute('lvl') : null;
@@ -650,14 +563,10 @@ function readParagraph(p) {
   return { type, level, text };
 }
 
-// --- slide shapes ---
-
-// Placeholder element (p:ph) of a shape, or null.
 function placeholderOf(sp) {
   return findChild(sp, 'p:nvSpPr', 'p:nvPr', 'p:ph');
 }
 
-// Returns the [title, body] placeholder shapes of a slide; either may be null.
 function findShapes(sld) {
   let title = null;
   let body = null;
@@ -672,12 +581,10 @@ function findShapes(sld) {
   return [title, body];
 }
 
-// New slide XML of a kind, with empty title and body.
 function newSlideXml(kind) {
   return parseXml(fill(SLIDE_XML, { title_ph: attrsText(TITLE_PH_ATTRS[kind]), body_ph: attrsText(BODY_PH_ATTRS[kind]) }));
 }
 
-// Returns the [title, body] shapes of a slide, adding them from the slide template when missing.
 function ensureShapes(sld, kind) {
   const [title, body] = findShapes(sld);
   if (title && body) return [title, body];
@@ -694,7 +601,6 @@ function ensureShapes(sld, kind) {
   return findShapes(sld);
 }
 
-// Replaces the paragraphs of a shape's text body.
 function setParagraphs(sp, paragraphs) {
   const txBody = findChild(sp, 'p:txBody');
   childrenOf(txBody, 'a:p').forEach((p) => txBody.removeChild(p));
@@ -707,11 +613,6 @@ function setParagraphs(sp, paragraphs) {
   content.forEach((p) => txBody.appendChild(p));
 }
 
-// --- deck ---
-
-// One presentation held as OOXML parts in memory.
-// Slides are kept as parsed XML (`slides`: sldId id -> record) in presentation order (`order`);
-// every other part is kept as bytes and written back as it is.
 class Deck {
   constructor(parts, overrides, presentation, presRels, order, slides, layouts, styles, designs, images) {
     this.parts = parts;
@@ -719,15 +620,14 @@ class Deck {
     this.presentation = presentation;
     this.presRels = presRels;
     this.order = order;
-    this.slides = slides;     // Map: id -> {part, rid, xml, rels}
-    this.layouts = layouts;   // slide kind -> slot -> chosen pattern
-    this.styles = styles || {};  // slide kind -> text type -> specified properties
-    this.designs = designs || defaultDesigns();  // slide kind -> background and footer properties
-    this.images = images || {};  // background image name -> bytes (written to the package when used)
+    this.slides = slides;
+    this.layouts = layouts;
+    this.styles = styles || {};
+    this.designs = designs || defaultDesigns();
+    this.images = images || {};
     this.layoutKinds = this.readLayoutKinds();
   }
 
-  // Slide kind by layout part path, from each layout's p:sldLayout@type.
   readLayoutKinds() {
     const kinds = {};
     Object.entries(this.parts).forEach(([path, data]) => {
@@ -740,13 +640,11 @@ class Deck {
   }
 }
 
-// One text placeholder of a layout or the master.
 function placeholderShape(id, name, ph, frame, anchor, listStyle, prompt) {
   const [x, y, cx, cy] = frame;
   return fill(PH_SHAPE, { id, name, ph, anchor, lst: listStyle, prompt, x, y, cx, cy });
 }
 
-// Date, footer text and slide number shapes from what each holds; phText gives each its p:ph attributes.
 function footerShapes(contents, phText) {
   return Object.entries(FOOTER_PLACEHOLDERS).map(([ph, spec]) => {
     const [x, y, cx, cy] = spec.frame;
@@ -756,13 +654,11 @@ function footerShapes(contents, phText) {
   }).join('');
 }
 
-// What the date or slide number shape of the master and the layouts holds.
 function footerFieldXml(ph, text) {
   const [id, type] = FOOTER_FIELDS[ph];
   return fill(FOOTER_FIELD_XML, { id, type, text });
 }
 
-// Footer shapes of the master.
 function masterFooterShapes() {
   return footerShapes({
     [FOOTER_DATE]: footerFieldXml(FOOTER_DATE, FOOTER_DATE_SAMPLE),
@@ -771,7 +667,6 @@ function masterFooterShapes() {
   }, (spec) => spec.master_ph);
 }
 
-// XML of the slide master.
 function slideMasterXml() {
   const textShapes = MASTER_TEXT_SHAPES.map((spec) => placeholderShape(
     spec.id, spec.name, spec.ph, spec.frame, spec.anchor, '<a:lstStyle/>', spec.prompt,
@@ -782,7 +677,6 @@ function slideMasterXml() {
   return fill(SLIDE_MASTER_XML, { shapes: textShapes + masterFooterShapes(), body_levels: levels });
 }
 
-// Footer shapes of a layout, carrying the footer text of its slide kind.
 function layoutFooterShapes(design) {
   const text = design.footer_text;
   return footerShapes({
@@ -792,14 +686,12 @@ function layoutFooterShapes(design) {
   }, (spec) => attrsText(spec.ph));
 }
 
-// p:bg of a layout ("" keeps the master's background).
 function layoutBackground(design) {
   if (design.bg_image) return fill(BACKGROUND_IMAGE_XML, { rid: LAYOUT_IMAGE_RID });
   if (design.bg_color) return fill(BACKGROUND_COLOR_XML, { color: design.bg_color });
   return '';
 }
 
-// XML of the layout part of a slide kind under a slide pattern.
 function layoutXml(kind, pattern, title, design) {
   const spec = SLIDE_LAYOUTS[kind][pattern];
   const info = SLIDE_LAYOUT_INFO[kind];
@@ -823,12 +715,10 @@ function layoutXml(kind, pattern, title, design) {
   });
 }
 
-// Layout part path of a slide kind.
 function layoutPath(kind) {
   return resolvePart(`${SLIDES_DIR}/x.xml`, LAYOUT_TARGETS[kind]);
 }
 
-// All layout parts and their relationships under the chosen settings.
 function layoutParts(layouts, styles, designs) {
   const usedDesigns = designs || defaultDesigns();
   const parts = {};
@@ -842,7 +732,6 @@ function layoutParts(layouts, styles, designs) {
   return parts;
 }
 
-// A new, empty deck built from the templates in data.js.
 function newDeck(layouts, styles, designs, images) {
   const chosen = normalizeLayouts(layouts);
   const chosenStyles = normalizeStyles(styles);
@@ -855,31 +744,26 @@ function newDeck(layouts, styles, designs, images) {
     chosen, chosenStyles, chosenDesigns, usedImages(chosenDesigns, images || {}));
 }
 
-// A deck holding the slides of a markdown text.
 function deckFromMarkdown(md, layouts, styles, designs, images) {
   const deck = newDeck(layouts, styles, designs, images);
   applySlides(deck, parseMarkdown(md));
   return deck;
 }
 
-// Layout part path of a slide.
 function layoutPartOf(rec) {
   const rel = Object.values(rec.rels).find(([type]) => type === REL_SLIDE_LAYOUT);
   return rel ? resolvePart(rec.part, rel[1]) : null;
 }
 
-// Kind of a slide, from the type of the layout it uses.
 function slideKind(deck, sid) {
   return deck.layoutKinds[layoutPartOf(deck.slides.get(sid))] || KIND_NORMAL;
 }
 
-// Record of a slide id; throws when there is none.
 function slideRecord(deck, sid) {
   if (!deck.slides.has(sid)) throw new Error(`Slide not found: ${sid}`);
   return deck.slides.get(sid);
 }
 
-// Reads one slide's XML into {id, kind, title, blocks}.
 function readSlide(deck, sid) {
   const [titleSp, bodySp] = findShapes(slideRecord(deck, sid).xml);
   let title = '';
@@ -888,24 +772,20 @@ function readSlide(deck, sid) {
   return { id: sid, kind: slideKind(deck, sid), title, blocks: normalizeBlocks(blocks) };
 }
 
-// All slides in presentation order, read from the slide XML.
 function readSlides(deck) {
   return deck.order.map((sid) => readSlide(deck, sid));
 }
 
-// Markdown generated from the deck's slide XML.
 function deckToMarkdown(deck) {
   return slidesToMarkdown(readSlides(deck));
 }
 
-// Writes a slide's body paragraphs under the deck's chosen patterns.
 function writeBody(deck, sid, blocks) {
   const kind = slideKind(deck, sid);
   const [, bodySp] = ensureShapes(deck.slides.get(sid).xml, kind);
   setParagraphs(bodySp, blocks.map((b) => blockParagraph(b, kind, deck.layouts, deck.styles)));
 }
 
-// Writes title and blocks into a slide's XML; does nothing (returns false) when they're unchanged.
 function writeSlide(deck, sid, title, blocks) {
   const newTitle = cleanLine(title.replace(/\n/g, ' '));
   const newBlocks = normalizeBlocks(blocks);
@@ -918,13 +798,10 @@ function writeSlide(deck, sid, title, blocks) {
   return true;
 }
 
-// Rewrites every slide's body so it follows the deck's layout settings; the text stays as it is.
 function restyleSlides(deck) {
   deck.order.forEach((sid) => writeBody(deck, sid, readSlide(deck, sid).blocks));
 }
 
-// Changes the placement and text properties (styles null = keep the current ones):
-// layout parts and all slide bodies are rewritten.
 function setLayouts(deck, layouts, styles) {
   deck.layouts = normalizeLayouts(layouts);
   if (styles !== null && styles !== undefined) deck.styles = normalizeStyles(styles);
@@ -932,8 +809,6 @@ function setLayouts(deck, layouts, styles) {
   restyleSlides(deck);
 }
 
-// Changes properties of one slide kind's background and footer; only the layout parts are rewritten
-// (the shapes on the slides follow when the package is written).
 function setDesign(deck, kind, changes) {
   if (!KINDS.includes(kind)) throw new Error(`Unknown slide kind: ${kind}`);
   deck.designs = normalizeDesigns({ ...deck.designs, [kind]: { ...deck.designs[kind], ...changes } }, deck.images);
@@ -941,14 +816,12 @@ function setDesign(deck, kind, changes) {
   Object.assign(deck.parts, layoutParts(deck.layouts, deck.styles, deck.designs));
 }
 
-// Makes an image the background of one slide kind.
 async function setBackgroundImage(deck, kind, data) {
   const name = await imageName(data);
   deck.images[name] = data;
   setDesign(deck, kind, { bg_image: name });
 }
 
-// Switches a slide to another kind: layout relationship and placeholder types.
 function setSlideKind(deck, sid, kind) {
   if (!KINDS.includes(kind)) throw new Error(`Unknown slide kind: ${kind}`);
   const rec = slideRecord(deck, sid);
@@ -971,7 +844,6 @@ function setSlideKind(deck, sid, kind) {
   return true;
 }
 
-// Adds an empty slide part of a kind at an index of the slide order; returns its id.
 function addSlide(deck, kind, index) {
   if (!KINDS.includes(kind)) throw new Error(`Unknown slide kind: ${kind}`);
   const sid = Math.max(MIN_SLIDE_ID - 1, ...deck.slides.keys()) + 1;
@@ -986,7 +858,6 @@ function addSlide(deck, kind, index) {
   return sid;
 }
 
-// Removes a slide part and its references.
 function removeSlide(deck, sid) {
   const rec = slideRecord(deck, sid);
   delete deck.presRels[rec.rid];
@@ -994,7 +865,6 @@ function removeSlide(deck, sid) {
   deck.order.splice(deck.order.indexOf(sid), 1);
 }
 
-// Longest run of equal items in a[alo, ahi) and b[blo, bhi): [start in a, start in b, length].
 function longestMatch(a, alo, ahi, blo, bhi, positions) {
   let best = [alo, blo, 0];
   let lengths = new Map();
@@ -1012,7 +882,6 @@ function longestMatch(a, alo, ahi, blo, bhi, positions) {
   return best;
 }
 
-// Runs of equal items of two lists, in order: the longest first, then the same on each side of it.
 function matchingRuns(a, alo, ahi, blo, bhi, positions) {
   const [i, j, size] = longestMatch(a, alo, ahi, blo, bhi, positions);
   if (!size) return [];
@@ -1023,8 +892,6 @@ function matchingRuns(a, alo, ahi, blo, bhi, positions) {
   ];
 }
 
-// Index pairs [i, j] of a and b that line up: the items of equal runs and, between two runs,
-// the items replacing each other, position by position.
 function alignedPairs(a, b) {
   const positions = new Map();
   b.forEach((item, j) => {
@@ -1048,10 +915,6 @@ function alignedPairs(a, b) {
   return pairs;
 }
 
-// Brings the deck's slide XML in line with parsed slides, reusing existing slide parts:
-// slides are matched by (kind, title) with a diff, edited titles pair up by position and
-// moved sections by signature, so typing never deletes and recreates a slide.
-// Only slides whose content differs are rewritten. Returns whether anything changed.
 function applySlides(deck, specs) {
   const current = readSlides(deck);
   const signature = (s) => JSON.stringify([s.kind, s.title]);
@@ -1103,8 +966,6 @@ function applySlides(deck, specs) {
   return changed;
 }
 
-// End index (exclusive) of what moves with the slide at start: a chapter slide takes the
-// normal slides under it, anything else moves alone.
 function spanEnd(kinds, start) {
   let end = start + 1;
   if (kinds[start] === KIND_CHAPTER) {
@@ -1113,8 +974,6 @@ function spanEnd(kinds, start) {
   return end;
 }
 
-// Index a chapter or title slide at start lands on when moved up: a neighbouring chapter is
-// passed whole; normal slides without a chapter are passed whole by a chapter, one by one by a title.
 function moveUpTarget(kinds, start) {
   if (kinds[start - 1] !== KIND_NORMAL) return start - 1;
   let k = start - 1;
@@ -1123,8 +982,6 @@ function moveUpTarget(kinds, start) {
   return kinds[start] === KIND_TITLE ? start - 1 : k + 1;
 }
 
-// Moves a slide one place up (-1) or down (+1). A chapter slide moves together with its normal
-// slides, and chapter and title slides pass a neighbouring chapter whole. Returns whether the order changed.
 function moveSlide(deck, sid, direction) {
   slideRecord(deck, sid);
   const { order } = deck;
@@ -1151,9 +1008,6 @@ function moveSlide(deck, sid, direction) {
   return true;
 }
 
-// --- slide footers ---
-
-// Builds the a:p of a date, footer text or slide number shape.
 function footerParagraph(ph, text, style) {
   const p = xmlElement('a:p');
   xmlElement('a:pPr', { algn: FOOTER_PLACEHOLDERS[ph].align }, p);
@@ -1169,13 +1023,10 @@ function footerParagraph(ph, text, style) {
   return p;
 }
 
-// Date as the footer shows it.
 function footerDate(today) {
   return `${today.getMonth() + 1}/${today.getDate()}/${today.getFullYear()}`;
 }
 
-// Puts the footer shapes of a slide in line with the settings of its kind.
-// The body and title placeholders are never touched, so the markdown isn't affected.
 function writeFooters(deck, sid, number, today) {
   const sld = deck.slides.get(sid).xml;
   const kind = slideKind(deck, sid);
@@ -1201,9 +1052,6 @@ function writeFooters(deck, sid, number, today) {
   });
 }
 
-// --- package I/O ---
-
-// Builds the [Content_Types].xml of the deck.
 function contentTypesBytes(deck) {
   const overrides = { ...deck.overrides };
   deck.slides.forEach((rec) => { overrides[`/${rec.part}`] = CT_SLIDE; });
@@ -1213,7 +1061,6 @@ function contentTypesBytes(deck) {
   return xmlPart(`<Types xmlns="${NS.ct}">${items}</Types>`);
 }
 
-// presentation.xml with p:sldIdLst rebuilt from the deck's slide order.
 function presentationBytes(deck) {
   const pres = deck.presentation.cloneNode(true);
   childrenOf(pres, 'p:sldIdLst').forEach((old) => pres.removeChild(old));
@@ -1229,13 +1076,10 @@ function presentationBytes(deck) {
   return xmlBytes(pres);
 }
 
-// docProps/custom.xml holding the layout settings.
 function customPropsBytes(layouts, styles, designs) {
   return xmlPart(fill(CUSTOM_PROPS_XML, { json: escapeXml(JSON.stringify({ choices: layouts, styles, designs })) }));
 }
 
-// Layout settings stored in a package: [placement, text properties, raw backgrounds and footers]
-// (defaults for packages without them).
 function readLayoutSettings(data) {
   const defaults = [defaultLayouts(), {}, {}];
   if (!data) return defaults;
@@ -1250,7 +1094,6 @@ function readLayoutSettings(data) {
   }
 }
 
-// Writes the deck as a .pptx (ZIP) package.
 async function buildPptx(deck) {
   const slides = readSlides(deck);
   const title = (slides.find((s) => s.title) || {}).title || APP_NAME;
@@ -1279,7 +1122,6 @@ async function buildPptx(deck) {
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
 
-// Takes the background images out of the package parts.
 function takeImages(files) {
   const images = {};
   Object.keys(files).forEach((path) => {
@@ -1292,7 +1134,6 @@ function takeImages(files) {
   return images;
 }
 
-// All files of a ZIP package as bytes; throws when it is not a ZIP.
 async function readZip(data) {
   let zip;
   try {
@@ -1307,7 +1148,6 @@ async function readZip(data) {
   return files;
 }
 
-// Reads a .pptx written by this app back into a deck (slides parsed from their XML).
 async function loadPptx(data) {
   const files = await readZip(data);
   let application;
@@ -1362,24 +1202,18 @@ async function loadPptx(data) {
   return deck;
 }
 
-// Markdown and slides must say the same thing before anything is saved.
 function ensureInSync(deck, md) {
   if (structureOf(parseMarkdown(md)) !== structureOf(readSlides(deck))) {
     throw new UserError('Markdown and slides do not match. Wait for sync to finish, then save.');
   }
 }
 
-// The file to save ('pptx' or 'md') as a Blob; refused when md and the slides disagree.
 async function exportFile(session, format, md) {
   ensureInSync(session.deck, md);
   if (format === 'md') return new Blob([md], { type: CT_MARKDOWN });
   return new Blob([await buildPptx(session.deck)], { type: CT_PPTX });
 }
 
-// --- undo history ---
-
-// Markdown snapshots for undo / redo. Consecutive edits with the same key that come in
-// quick succession (typing) are merged into one step.
 class UndoHistory {
   constructor(md) {
     this.entries = [md];
@@ -1389,7 +1223,6 @@ class UndoHistory {
     this.groupStart = 0;
   }
 
-  // Records md as the newest state.
   push(md, key, now) {
     if (md === this.entries[this.index]) return;
     const merge = key !== null && key === this.key && this.index > 0 && this.index === this.entries.length - 1
@@ -1415,7 +1248,6 @@ class UndoHistory {
     return this.index < this.entries.length - 1;
   }
 
-  // Steps back and returns that markdown.
   undo() {
     if (!this.canUndo) throw new UserError('Nothing to undo.');
     this.index -= 1;
@@ -1423,7 +1255,6 @@ class UndoHistory {
     return this.entries[this.index];
   }
 
-  // Steps forward and returns that markdown.
   redo() {
     if (!this.canRedo) throw new UserError('Nothing to redo.');
     this.index += 1;
@@ -1432,55 +1263,44 @@ class UndoHistory {
   }
 }
 
-// --- editing session ---
-
-// Seconds on a clock that only goes forward.
 function monotonicSeconds() {
   return performance.now() / 1000;
 }
 
-// The presentation being edited: the deck XML, the markdown shown in the editor and the history.
 class Session {
   constructor(md = SAMPLE_MARKDOWN, layouts, styles, designs, images) {
     this.reset(deckFromMarkdown(md, layouts, styles, designs, images), md);
   }
 
-  // Starts over with a deck and its markdown (opened file); clears the history.
   reset(deck, md) {
     this.deck = deck;
     this.md = md;
     this.history = new UndoHistory(md);
   }
 
-  // Starts over from a markdown text (new / opened .md file), keeping the layout settings.
   loadMarkdown(md) {
     const { layouts, styles, designs, images } = this.deck;
     this.reset(deckFromMarkdown(md, layouts, styles, designs, images), md);
   }
 
-  // New layout patterns: the look changes, the text, the markdown and the undo history don't.
   applyLayouts(layouts, styles) {
     setLayouts(this.deck, layouts, styles);
   }
 
-  // New background or footer of a slide kind; like layouts, not part of the undo history.
   applyDesign(kind, changes) {
     setDesign(this.deck, kind, changes);
   }
 
-  // New background image of a slide kind.
   async applyBackgroundImage(kind, data) {
     await setBackgroundImage(this.deck, kind, data);
   }
 
-  // Markdown typed in the editor: written into the slide XML.
   applyMarkdown(md, key = 'md', now = monotonicSeconds()) {
     applySlides(this.deck, parseMarkdown(md));
     this.md = md;
     this.history.push(md, key, now);
   }
 
-  // One slide-editor operation: changes the slide XML, then regenerates the markdown from it.
   applyOp(op, now = monotonicSeconds()) {
     const { deck } = this;
     const name = op.op;
@@ -1522,7 +1342,6 @@ class Session {
     this.md = md;
   }
 
-  // Everything the screen needs after a change.
   state() {
     const { layouts, styles, designs, images } = this.deck;
     return {
@@ -1542,11 +1361,6 @@ class Session {
   }
 }
 
-// --- browser storage ---
-// The work stays in this browser between visits: the markdown and the layout settings with their
-// images, kept apart because the settings change rarely and images are large.
-
-// The IndexedDB database of that name, opened (and created when missing).
 function openStorage(name) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, STORAGE_VERSION);
@@ -1556,8 +1370,6 @@ function openStorage(name) {
   });
 }
 
-// Runs one request on the store of an open database (null when storage could not be opened);
-// resolves with its result when the transaction is done.
 function storageRequest(db, mode, makeRequest) {
   if (!db) return Promise.reject(new Error('Browser storage is not available'));
   return new Promise((resolve, reject) => {
@@ -1569,20 +1381,15 @@ function storageRequest(db, mode, makeRequest) {
   });
 }
 
-// Keeps the markdown being edited.
 function saveDraft(db, md) {
   return storageRequest(db, 'readwrite', (store) => store.put(md, STORAGE_KEY_DRAFT));
 }
 
-// Keeps a deck's layout settings and the images they use.
 function saveSettings(db, deck) {
   const { layouts: choices, styles, designs, images } = deck;
   return storageRequest(db, 'readwrite', (store) => store.put({ choices, styles, designs, images }, STORAGE_KEY_SETTINGS));
 }
 
-// The session to start with: what the database of that name kept, else the sample with default
-// settings. db is the open database for later saves; when storage fails it is null and
-// storageError says why (otherwise null).
 async function openSession(name = STORAGE_DB) {
   try {
     const db = await openStorage(name);
@@ -1596,15 +1403,11 @@ async function openSession(name = STORAGE_DB) {
   }
 }
 
-// --- layout settings ---
-
-// CSS properties of a slide's background (one entry of the layout view); an image replaces the color.
 function backgroundCss(view) {
   if (view.bg_url) return { backgroundImage: `url("${view.bg_url}")`, backgroundSize: '100% 100%' };
   return view.design.bg_color ? { bgcolor: `#${view.design.bg_color}` } : {};
 }
 
-// What a slide's footer shows: [{ id, text }] for the shapes in use.
 function footerItems(design, number, today) {
   const items = [
     [FOOTER_DATE, design.show_date ? footerDate(today) : ''],
@@ -1614,25 +1417,21 @@ function footerItems(design, number, today) {
   return items.filter(([, text]) => text).map(([id, text]) => ({ id, text }));
 }
 
-// Text properties with one property of one text type changed.
 function withStyleProp(styles, kind, slot, prop, value) {
   const kindStyles = styles[kind] || {};
   return { ...styles, [kind]: { ...kindStyles, [slot]: { ...(kindStyles[slot] || {}), [prop]: value } } };
 }
 
-// Text properties with one text type back to its defaults.
 function withoutSlotStyle(styles, kind, slot) {
   const kindStyles = { ...(styles[kind] || {}) };
   delete kindStyles[slot];
   return { ...styles, [kind]: kindStyles };
 }
 
-// Whether anything was specified for a text type.
 function hasSlotStyle(styles, kind, slot) {
   return !!(styles[kind] || {})[slot];
 }
 
-// CSS properties of a text style (one entry of view.types).
 function textStyleCss(style) {
   return {
     fontWeight: style.bold ? 700 : 400,
@@ -1642,13 +1441,8 @@ function textStyleCss(style) {
   };
 }
 
-// --- generation API ---
-
-// The API could not be reached (not started, or a different port).
 class ApiUnreachableError extends Error {}
 
-// Calls the generation API; body (when given) is sent as JSON. Resolves with the JSON answer.
-// signal (an AbortSignal) cancels the call.
 async function api(path, body, signal) {
   let res;
   try {
@@ -1664,7 +1458,6 @@ async function api(path, body, signal) {
   return data;
 }
 
-// Whether the API at API_BASE is this app's.
 async function apiAvailable() {
   try {
     const who = await api('/who');
@@ -1674,13 +1467,10 @@ async function apiAvailable() {
   }
 }
 
-// Markdown text as the app writes it; '' when it holds no slides.
 function canonicalMarkdown(text) {
   return slidesToMarkdown(parseMarkdown(normalizeNewlines(text)));
 }
 
-// Markdown written by the API for a request: a new deck (mode GENERATE_NEW), or current revised
-// (GENERATE_REVISE). Returned in the app's own form.
 async function generateMarkdown(mode, request, current, signal) {
   if (!request.trim()) throw new UserError('Enter a request.');
   if (mode === GENERATE_REVISE && !current.trim()) throw new UserError('There is no markdown to revise.');
@@ -1691,24 +1481,18 @@ async function generateMarkdown(mode, request, current, signal) {
   return md;
 }
 
-// --- screen units ---
-
-// Point size -> CSS size relative to the slide width.
 function ptToCqw(pt) {
   return `${(pt / SLIDE_W_PT) * 100}cqw`;
 }
 
-// EMU -> percentage of a total length.
 function emuToPct(emu, total) {
   return `${(emu / total) * 100}%`;
 }
 
-// EMU -> CSS size relative to the slide width.
 function emuToCqw(emu) {
   return `${(emu / SLIDE_W) * 100}cqw`;
 }
 
-// CSS position of a placeholder frame on the slide.
 function frameBox([x, y, w, h]) {
   return {
     position: 'absolute', left: emuToPct(x, SLIDE_W), top: emuToPct(y, SLIDE_H),
@@ -1716,35 +1500,24 @@ function frameBox([x, y, w, h]) {
   };
 }
 
-// --- shortcut keys ---
-
-// Whether a key event is Ctrl/Cmd+Z (undo).
 function undoKey(e) {
   return (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z';
 }
 
-// Whether a key event is Ctrl+Y / Ctrl+Shift+Z (redo).
 function redoKey(e) {
   return (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'));
 }
 
-// Whether a key event is Alt+N (bullet <-> numbered); by key position, so any input mode counts.
 function numberingKey(e) {
   return e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN';
 }
 
-// --- file names ---
-
-// Download file name from the first slide title ("presentation" when there is none).
 function downloadName(slides, ext) {
   const title = (slides.find((s) => s.title) || {}).title || 'presentation';
   const safe = title.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60);
   return `${safe || 'presentation'}.${ext}`;
 }
 
-// --- text positions ---
-
-// 0-based line number of a character offset.
 function lineOfOffset(text, offset) {
   let line = 0;
   for (let i = 0; i < offset && i < text.length; i += 1) {
@@ -1753,7 +1526,6 @@ function lineOfOffset(text, offset) {
   return line;
 }
 
-// Character offset where a 0-based line starts.
 function offsetOfLine(text, line) {
   let offset = 0;
   for (let i = 0; i < line; i += 1) {
@@ -1764,8 +1536,6 @@ function offsetOfLine(text, line) {
   return offset;
 }
 
-// Maps a cursor offset in oldText to newText: offsets in the unchanged prefix stay,
-// offsets in the unchanged suffix keep their distance from the end, others go to the edit's end.
 function mapOffset(oldText, newText, offset) {
   let prefix = 0;
   const max = Math.min(oldText.length, newText.length);
@@ -1780,20 +1550,16 @@ function mapOffset(oldText, newText, offset) {
   return newText.length - suffix;
 }
 
-// Index of the slide containing a markdown line, given each slide's first line.
 function slideIndexAtLine(lines, line) {
   let index = -1;
   lines.forEach((start, i) => { if (start <= line) index = i; });
   return Math.max(index, lines.length ? 0 : -1);
 }
 
-// --- markdown highlighting ---
-
 const HEADING_LINE_RE = /^( {0,3})(#{1,6})([ \t].*)?$/;
 const LIST_LINE_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t].*)?$/;
 const ESCAPED_LINE_RE = /^([ \t]*)(\\)([\\#\-*+_0-9].*)$/;
 
-// Splits one markdown line into [tokenClass, text] pieces (classes are keys of MD_COLORS).
 function highlightLine(line) {
   let m = line.match(ESCAPED_LINE_RE);
   if (m) return [['text', m[1]], ['escape', m[2]], ['text', m[3]]];
@@ -1807,11 +1573,6 @@ function highlightLine(line) {
   return [['text', line]];
 }
 
-// --- slide block editing ---
-// Blocks in the slide editor are { key, type, level, text }; `key` only identifies the
-// input on screen. Functions here return new arrays and never change their arguments.
-
-// Editor draft of a slide, with fresh keys from makeKey().
 function draftFromSlide(slide, makeKey) {
   return {
     title: slide.title,
@@ -1819,31 +1580,26 @@ function draftFromSlide(slide, makeKey) {
   };
 }
 
-// Key generator that reuses the keys of an existing draft by position, then takes new ones from makeKey().
 function keysFrom(draft, makeKey) {
   let i = 0;
   return () => (draft && draft.blocks[i] ? draft.blocks[i++].key : (i++, makeKey()));
 }
 
-// Blocks without their screen keys.
 function plainBlocks(blocks) {
   return blocks.map(({ type, level, text }) => ({ type, level, text }));
 }
 
-// Whether a draft says the same thing as a slide.
 function draftMatchesSlide(draft, slide) {
   return draft.title === slide.title
     && JSON.stringify(plainBlocks(draft.blocks)) === JSON.stringify(plainBlocks(slide.blocks));
 }
 
-// Text of a list number under a numbering scheme.
 function formatNumber(n, scheme) {
   if (scheme === SCHEME_PAREN) return `${n})`;
   if (scheme === SCHEME_CIRCLE && n <= MAX_CIRCLED) return String.fromCodePoint(CIRCLED_ONE + n - 1);
   return `${n}.`;
 }
 
-// Number shown before each numbered block (null for other blocks), counted like the markdown.
 function numberLabels(blocks, scheme) {
   const counters = new Array(MAX_LEVEL + 1).fill(0);
   return blocks.map((b) => {
@@ -1861,8 +1617,6 @@ function numberLabels(blocks, scheme) {
   });
 }
 
-// Splits block i at pos (Enter). An empty list item steps out one level instead
-// (or becomes plain text at level 0). Returns { blocks, focus: { index, pos } }.
 function splitBlock(blocks, i, pos, makeKey) {
   const block = blocks[i];
   if (!block.text && LIST_BLOCK_TYPES.includes(block.type)) {
@@ -1878,8 +1632,6 @@ function splitBlock(blocks, i, pos, makeKey) {
   };
 }
 
-// Backspace at the start of block i: a nested item steps out, a list item or heading
-// becomes plain text, plain text joins the block before. Returns { blocks, focus } or null.
 function backspaceBlock(blocks, i) {
   const block = blocks[i];
   if (LIST_BLOCK_TYPES.includes(block.type) && block.level > 0) {
@@ -1897,7 +1649,6 @@ function backspaceBlock(blocks, i) {
   };
 }
 
-// Changes the list level of block i by delta (lists only; at most one deeper than the item before).
 function changeLevel(blocks, i, delta) {
   const block = blocks[i];
   if (!LIST_BLOCK_TYPES.includes(block.type)) return blocks;
@@ -1907,8 +1658,6 @@ function changeLevel(blocks, i, delta) {
   return blocks.map((b, k) => (k === i ? { ...b, level } : b));
 }
 
-// Tab (+1) / Shift+Tab (-1) on block i moves it along the outline:
-// sub heading <-> plain text <-> bullet at level 0 <-> deeper list levels.
 function tabBlock(blocks, i, delta) {
   const block = blocks[i];
   if (LIST_BLOCK_TYPES.includes(block.type)) {
@@ -1918,14 +1667,12 @@ function tabBlock(blocks, i, delta) {
   return changeType(blocks, i, delta > 0 ? BLOCK_BULLET : BLOCK_HEADING);
 }
 
-// Switches list item i between bullet and numbered, keeping its level; other blocks stay as they are.
 function toggleNumbering(blocks, i) {
   const { type } = blocks[i];
   if (!LIST_BLOCK_TYPES.includes(type)) return blocks;
   return changeType(blocks, i, type === BLOCK_NUMBER ? BLOCK_BULLET : BLOCK_NUMBER);
 }
 
-// Changes the type of block i; plain text and headings are always level 0.
 function changeType(blocks, i, type) {
   return blocks.map((b, k) => {
     if (k !== i) return b;
@@ -1933,7 +1680,6 @@ function changeType(blocks, i, type) {
   });
 }
 
-// Inserts a new empty block after index i (-1 = at the top). Returns { blocks, focus }.
 function insertBlock(blocks, i, type, makeKey) {
   const prev = blocks[i];
   const level = prev && LIST_BLOCK_TYPES.includes(type) && LIST_BLOCK_TYPES.includes(prev.type) ? prev.level : 0;
@@ -1941,7 +1687,6 @@ function insertBlock(blocks, i, type, makeKey) {
   return { blocks: [...blocks.slice(0, i + 1), block, ...blocks.slice(i + 1)], focus: { index: i + 1, pos: 0 } };
 }
 
-// Removes block i. Returns { blocks, focus } (focus null when nothing is left).
 function removeBlock(blocks, i) {
   const rest = [...blocks.slice(0, i), ...blocks.slice(i + 1)];
   if (!rest.length) return { blocks: rest, focus: null };

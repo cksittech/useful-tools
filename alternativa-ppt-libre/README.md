@@ -73,7 +73,6 @@ common.py       Markdown generation with Codex
 data.py         Server constants and prompts
 requirements.txt  Python dependencies (pinned)
 lib/            React, ReactDOM, MUI, Babel, JSZip (bundled, no CDN)
-tests/          Tests
 ```
 
 ## Tech stack
@@ -159,7 +158,6 @@ common.py       Generación de Markdown con Codex
 data.py         Constantes y prompts del servidor
 requirements.txt  Dependencias de Python (versiones fijadas)
 lib/            React, ReactDOM, MUI, Babel, JSZip (incluidos, sin CDN)
-tests/          Pruebas
 ```
 
 ## Tecnologías
@@ -245,7 +243,6 @@ common.py       Geração de Markdown com o Codex
 data.py         Constantes e prompts do servidor
 requirements.txt  Dependências Python (versões fixadas)
 lib/            React, ReactDOM, MUI, Babel, JSZip (incluídos, sem CDN)
-tests/          Testes
 ```
 
 ## Tecnologias

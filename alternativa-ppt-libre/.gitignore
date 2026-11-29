@@ -1,4 +1,4 @@
-# Python caches and local Claude settings are not published.
+READONLYHERE.md
+tests/
 __pycache__/
 .claude/
-READONLYHERE.md

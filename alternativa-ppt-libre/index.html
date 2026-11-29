@@ -31,11 +31,9 @@
       TableHead, TableRow, Tabs, TextField, Toolbar, Tooltip, Typography,
     } = MaterialUI;
 
-    // Keys identifying block inputs on screen.
     let keySeq = 0;
     const newKey = () => `b${++keySeq}`;
 
-    // Saves a blob as a file.
     function saveBlob(blob, name) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -46,9 +44,6 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
-
-    // --- Markdown editor ---
-    // A transparent textarea over a highlighted copy of the same text.
 
     function MarkdownEditor({ value, onChange, onCursor, onKeyDown, textareaRef, preRef }) {
       const lines = React.useMemo(() => value.split('\n'), [value]);
@@ -91,9 +86,6 @@
       );
     }
 
-    // --- Slide editor ---
-
-    // Date, footer text and slide number of a slide (read-only here, set in the layout dialog).
     function SlideFooter({ view, number }) {
       const style = view.types[SLOT_FOOTER];
       return footerItems(view.design, number, new Date()).map(({ id, text }) => (
@@ -108,8 +100,6 @@
       ));
     }
 
-    // One editable slide. Edits are kept in a local draft and reported with onDraft; while
-    // the slide has focus the draft is not overwritten by session updates (except forceSync).
     function SlideCard({
       slide, number, active, forceSync, isFirst, isLast, cardRef, view,
       onDraft, onLeave, onOp, onFocusSlide, onUndo, onRedo,
@@ -320,9 +310,6 @@
       );
     }
 
-    // --- Layout dialog ---
-
-    // Read-only sample slide of a kind, drawn the same way as the slide editor.
     function SlidePreview({ kind, view }) {
       const blocks = PREVIEW_BLOCKS[kind];
       const labels = numberLabels(blocks, view.types[BLOCK_NUMBER].scheme);
@@ -361,7 +348,6 @@
       );
     }
 
-    // Color picker that reports its value only after the pointer settles.
     function ColorField({ value, onChange }) {
       const [local, setLocal] = React.useState(value);
       const timer = React.useRef(null);
@@ -381,7 +367,6 @@
       );
     }
 
-    // Footer text field that reports its value after typing stops, and takes new values only when not focused.
     function FooterTextField({ value, onChange }) {
       const [local, setLocal] = React.useState(value);
       const timer = React.useRef(null);
@@ -410,7 +395,6 @@
       );
     }
 
-    // Background and footer settings of a slide kind.
     function DesignSettings({ design, onChange, onImage }) {
       const imageRef = React.useRef(null);
       return (
@@ -448,7 +432,6 @@
       );
     }
 
-    // Settings of one text type of a slide kind.
     function TextStyleRow({ kind, slot, layouts, onProp, onReset }) {
       const { catalog } = layouts;
       const view = layouts.view[kind];
@@ -513,8 +496,6 @@
       );
     }
 
-    // --- App ---
-
     function App() {
       const [md, setMd] = React.useState('');
       const [slides, setSlides] = React.useState([]);
@@ -536,7 +517,7 @@
       const [generateText, setGenerateText] = React.useState('');
       const [generating, setGenerating] = React.useState(false);
       const [generateError, setGenerateError] = React.useState('');
-      const [apiReady, setApiReady] = React.useState(null);  // null = checking
+      const [apiReady, setApiReady] = React.useState(null);
 
       const mdRef = React.useRef('');
       const textareaRef = React.useRef(null);
@@ -545,7 +526,6 @@
       const sessionRef = React.useRef(null);
       const generateAbort = React.useRef(null);
       const storageRef = React.useRef(null);
-      // URLs handed out for background images, by name. A name comes from the content, so it never goes stale.
       const imageUrls = React.useRef(new Map());
       const savedDraft = React.useRef(null);
       const storageWarned = React.useRef(false);
@@ -562,7 +542,6 @@
 
       const showError = (e) => setNotice({ severity: 'error', text: e.message || String(e) });
 
-      // Runs one change of the session; a failure shows up as a sync error.
       const applyEdit = (edit) => {
         try {
           edit(sessionRef.current);
@@ -573,7 +552,6 @@
         }
       };
 
-      // Keeping work in the browser failed: said once, editing goes on.
       const warnStorage = () => {
         if (storageWarned.current) return;
         storageWarned.current = true;
@@ -582,7 +560,6 @@
 
       const keepSettings = () => saveSettings(storageRef.current, sessionRef.current.deck).catch(warnStorage);
 
-      // Puts new markdown in the editor, keeping the caret where the text around it is unchanged.
       const replaceEditor = (next) => {
         const prev = mdRef.current;
         if (prev === next) return;
@@ -605,8 +582,6 @@
         }
       }, [md]);
 
-      // Applies a session state. Markdown is replaced only for changes made on the slide side,
-      // and never over markdown typed since (that is applied next and wins).
       const applyState = (st, replaceMd, resyncCards = false) => {
         setSlides(st.slides);
         setLines(st.lines);
@@ -649,7 +624,6 @@
         });
       };
 
-      // Applies every pending edit.
       const flushAll = () => {
         flushMd();
         flushSlides();
@@ -712,7 +686,6 @@
         });
       };
 
-      // Ctrl+Z / Ctrl+Y outside the editors (inputs handle their own).
       React.useEffect(() => {
         const onKey = (e) => {
           const tag = (e.target.tagName || '').toLowerCase();
@@ -727,7 +700,6 @@
         if (undoKey(e)) { e.preventDefault(); undo(); } else if (redoKey(e)) { e.preventDefault(); redo(); }
       };
 
-      // Caret moved in the markdown: highlight and reveal the slide it is in.
       const onMdCursor = (line) => {
         const index = slideIndexAtLine(linesRef.current, line);
         const slide = slidesRef.current[index];
@@ -737,7 +709,6 @@
         if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
 
-      // A slide got focus: highlight it and scroll the markdown to its heading.
       const onFocusSlide = (id) => {
         setActiveId(id);
         const index = slidesRef.current.findIndex((s) => s.id === id);
@@ -751,7 +722,6 @@
         applyState(st, true, true);
       };
 
-      // A change made in the layout dialog.
       const sendLayoutChange = (choices, styles) => {
         flushAll();
         applyEdit((session) => {
@@ -803,8 +773,6 @@
         });
       };
 
-      // --- Markdown generation (needs the local API) ---
-
       const openGenerate = () => {
         flushAll();
         setGenerateMode(mdRef.current.trim() ? GENERATE_REVISE : GENERATE_NEW);
@@ -813,7 +781,6 @@
         checkApi();
       };
 
-      // The generation form is locked until the API answers (null = still checking).
       const apiBlocked = apiReady !== true;
 
       const checkApi = () => {
@@ -821,7 +788,6 @@
         apiAvailable().then(setApiReady);
       };
 
-      // While the dialog is open and the API is down, look again now and then.
       React.useEffect(() => {
         if (!generateOpen || apiReady !== false) return undefined;
         const timer = setInterval(() => apiAvailable().then((ready) => { if (ready) setApiReady(true); }), API_RETRY_DELAY);
@@ -833,7 +799,6 @@
         setGenerateOpen(false);
       };
 
-      // Writes the markdown on the API and puts it in place of the current content (one undo step).
       const runGenerate = async () => {
         if (generating || apiBlocked || !generateText.trim()) return;
         flushAll();
@@ -953,7 +918,6 @@
                   <Typography color="text.secondary" align="center" sx={{ mt: 6 }}>No slides.</Typography>
                 )}
                 {slides.map((slide, i) => {
-                  // A chapter moves past what follows its own slides, so it needs something there.
                   const isLast = slide.kind === KIND_CHAPTER
                     ? !kinds.slice(i + 1).some((k) => k !== KIND_NORMAL)
                     : i === slides.length - 1;

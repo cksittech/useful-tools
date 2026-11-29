@@ -1,8 +1,3 @@
-# common.py
-# Writing presentation markdown with Codex (server-side logic of the generation API).
-# Definitions (prompts, limits, models) are in data.py. The app reads the result with
-# parseMarkdown in common.js, so the text is returned as Codex wrote it (minus a code fence).
-
 import json
 import re
 
@@ -20,25 +15,21 @@ from data import (
 )
 
 
-# Codex could not write the markdown (not installed, not logged in, or the turn failed).
 class GenerationError(RuntimeError):
     pass
 
 
-# Settings from config.json ({} when the file is absent).
 def load_config() -> dict:
     if not CONFIG_FILE.exists():
         return {}
     return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
 
 
-# Removes a ``` fence the model may have wrapped the whole answer in.
 def strip_code_fence(text: str) -> str:
     m = re.fullmatch(r"\s*```[\w-]*\n(.*?)\n?```\s*", text, re.DOTALL)
     return m.group(1) if m else text
 
 
-# The user turn: a new deck, or a revision of current when it is given.
 def build_prompt(request: str, current: str | None) -> str:
     request = request.strip()
     if not request:
@@ -54,7 +45,6 @@ def build_prompt(request: str, current: str | None) -> str:
     return REVISE_PROMPT.format(request=request, markdown=current)
 
 
-# Asks Codex for presentation markdown: a new deck, or current revised by the request.
 def generate_markdown(request: str, current: str | None = None) -> str:
     prompt = build_prompt(request, current)
     try:

@@ -1,25 +1,17 @@
-# data.py
-# Constants and request models of the generation API. No functions.
-
 from pathlib import Path
 
 from pydantic import BaseModel
 
 APP_NAME = "alternativa-ppt-libre"
 
-# Optional settings file ({"codex_model": "...", "codex_reasoning_effort": "..."}).
 CONFIG_FILE = Path(__file__).parent / "config.json"
 
-# Codex model / reasoning effort used to write the markdown; None = the Codex CLI default
-# (~/.codex/config.toml). config.json "codex_model" / "codex_reasoning_effort" override them.
 CODEX_MODEL = None
 CODEX_REASONING_EFFORT = None
 
-# The writing turn only produces text: no file access, no approvals.
 CODEX_SANDBOX = "read-only"
 CODEX_APPROVAL_MODE = "deny_all"
 
-# Longest request text and current markdown accepted (characters).
 MAX_REQUEST_CHARS = 20000
 MAX_MARKDOWN_CHARS = 200000
 
@@ -40,7 +32,6 @@ Slide rules:
 - A normal slide must fit on one slide: about 3 to 6 bullets.
 """
 
-# User turn for a new deck. {request}: what the user asked for.
 NEW_PROMPT = """Write a new presentation for this request.
 Write in the language of the request.
 
@@ -48,7 +39,6 @@ Request:
 {request}
 """
 
-# User turn for revising the deck being written. {request}: what to change; {markdown}: the deck now.
 REVISE_PROMPT = """Revise the presentation below according to the request and output the whole revised markdown.
 Keep every slide, line and order the request does not ask to change exactly as it is.
 Write new text in the language of the presentation.
@@ -61,7 +51,6 @@ Current presentation:
 """
 
 
-# POST /api/generate: what to write; current is the markdown to revise (None = write a new deck).
 class GenerateRequest(BaseModel):
     request: str
     current: str | None = None

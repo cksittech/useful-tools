@@ -9,8 +9,6 @@ from data import APP_NAME, GenerateRequest
 
 app = FastAPI()
 
-# Only the GitHub Pages copy and index.html opened as file:// (Origin "null") may call this;
-# any other site open in the browser could otherwise drive this PC.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["https://cksittech.github.io", "null"],

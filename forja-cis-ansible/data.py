@@ -135,6 +135,31 @@ Empty string if none.
 """
 
 
+# Added to every API response.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "X-Permitted-Cross-Domain-Policies": "none",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+}
+
+# Left off the API docs pages (/docs, /redoc): they load Swagger UI / ReDoc from a CDN.
+DOCS_EXEMPT_HEADERS = ("Content-Security-Policy", "Cross-Origin-Embedder-Policy")
+
+# Error responses declared in the OpenAPI of the routes that read a PDF.
+PDF_ERROR_RESPONSES = {
+    404: {"description": "PDF or recommendation not found"},
+    500: {"description": "pdftotext is missing or failed"},
+}
+# POST /api/ansible also returns 400 when the body cannot be parsed.
+ANSIBLE_POST_RESPONSES = {400: {"description": "Request body cannot be parsed"}, **PDF_ERROR_RESPONSES}
+
 # POST /api/ansible body.
 class AnsibleRequest(BaseModel):
     pdf: str

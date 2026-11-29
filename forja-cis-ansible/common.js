@@ -37,6 +37,11 @@ function filterItems(items, query) {
   );
 }
 
+// obj[key] only when obj has key as its own property (not inherited, e.g. "__proto__").
+function ownValue(obj, key) {
+  return obj != null && Object.hasOwn(obj, key) ? Reflect.get(obj, key) : undefined;
+}
+
 // true when GET /health answers {"status": "ok"}; false on any network or HTTP error.
 async function checkHealth() {
   try {

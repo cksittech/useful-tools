@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 import common
-from data import APP_NAME, AnsibleRequest
+from data import ANSIBLE_POST_RESPONSES, APP_NAME, PDF_ERROR_RESPONSES, AnsibleRequest
 
 
 @asynccontextmanager
@@ -26,12 +26,21 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.update(common.security_headers(request.url.path, (app.docs_url, app.redoc_url)))
+    if response.status_code == 405:
+        response.headers["Allow"] = common.allowed_methods(app.routes, request.url.path)
+    return response
+
+
 @app.get("/api/pdfs")
 def pdfs():
     return {"pdfs": common.list_pdfs()}
 
 
-@app.get("/api/items")
+@app.get("/api/items", responses=PDF_ERROR_RESPONSES)
 def items(pdf: str):
     try:
         return {"items": common.list_items(pdf)}
@@ -41,7 +50,7 @@ def items(pdf: str):
         raise HTTPException(500, str(e))
 
 
-@app.get("/api/recommendation")
+@app.get("/api/recommendation", responses=PDF_ERROR_RESPONSES)
 def recommendation(pdf: str, number: str):
     try:
         return common.get_recommendation(pdf, number)
@@ -58,7 +67,7 @@ def ansible_status(pdf: str, number: str):
     return common.get_ansible(pdf, number)
 
 
-@app.post("/api/ansible")
+@app.post("/api/ansible", responses=ANSIBLE_POST_RESPONSES)
 def ansible_start(req: AnsibleRequest):
     try:
         return common.start_ansible(req.pdf, req.number)

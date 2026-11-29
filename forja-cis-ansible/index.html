@@ -2,6 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src http://127.0.0.1:9032; base-uri 'none'; form-action 'none'">
   <title>Forja CIS-Ansible</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -126,7 +127,7 @@
     }
 
     function snapshotStore() {
-      return window[SNAPSHOT_GLOBAL] || { pdfs: {} };
+      return ownValue(window, SNAPSHOT_GLOBAL) || { pdfs: {} };
     }
 
     async function loadSnapshotIndex() {
@@ -135,12 +136,13 @@
     }
 
     async function snapshotPdf(pdf, reload) {
-      if (!reload && snapshotStore().pdfs[pdf]) return snapshotStore().pdfs[pdf];
+      const cached = ownValue(snapshotStore().pdfs, pdf);
+      if (!reload && cached) return cached;
       const index = await loadSnapshotIndex();
-      const file = index && index.files[pdf];
+      const file = index && ownValue(index.files, pdf);
       if (!file) throw new Error(`No saved data for this PDF: ${pdf}`);
       await loadScript(`${SNAPSHOT_DIR}/${encodeURIComponent(file)}`);
-      return snapshotStore().pdfs[pdf];
+      return ownValue(snapshotStore().pdfs, pdf);
     }
 
     // Same answers as the API: from the API when it is up, from the snapshot otherwise.
@@ -153,13 +155,13 @@
         : snapshotPdf(pdf, true).then((s) => s.items),
       recommendation: async (online, pdf, number) => {
         if (online) return api('/api/recommendation', { pdf, number });
-        const rec = (await snapshotPdf(pdf)).recs[number];
+        const rec = ownValue((await snapshotPdf(pdf)).recs, number);
         if (!rec) throw new Error(`Recommendation not found: ${number}`);
         return rec;
       },
       ansible: async (online, pdf, number) => {
         if (online) return api('/api/ansible', { pdf, number });
-        const saved = (await snapshotPdf(pdf)).ansible[number];
+        const saved = ownValue((await snapshotPdf(pdf)).ansible, number);
         return { status: saved ? 'done' : 'none', error: null, started_at: null, ...(saved || {}) };
       },
     };

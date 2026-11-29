@@ -19,6 +19,7 @@ from data import (
     CODEX_REASONING_EFFORT,
     CODEX_STARTUP_MAX_ATTEMPTS,
     CODEX_STARTUP_RETRY_DELAY_SEC,
+    DOCS_EXEMPT_HEADERS,
     GENERATED_FILE,
     GENERATED_SAVE_ATTEMPTS,
     GENERATED_SAVE_RETRY_SEC,
@@ -29,6 +30,7 @@ from data import (
     NUMBER_PATTERN,
     PDF_DIR,
     PDFTOTEXT_CANDIDATES,
+    SECURITY_HEADERS,
     SNAPSHOT_DIR,
     SNAPSHOT_GLOBAL,
     SNAPSHOT_INDEX_FILE,
@@ -50,6 +52,19 @@ _cache: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
 
 
+# ------------------------------------------------------------ HTTP headers
+
+def security_headers(path: str, docs_paths: tuple) -> dict:
+    if path in docs_paths:
+        return {k: v for k, v in SECURITY_HEADERS.items() if k not in DOCS_EXEMPT_HEADERS}
+    return SECURITY_HEADERS
+
+
+def allowed_methods(routes, path: str) -> str:
+    """Allow header for a 405: the methods of every route on the path (the router lists only the first)."""
+    return ", ".join(sorted({m for r in routes if getattr(r, "path", None) == path for m in getattr(r, "methods", ())}))
+
+
 # ---------------------------------------------------------------- PDF access
 
 def _find_pdftotext() -> str:
@@ -67,10 +82,11 @@ def list_pdfs() -> list[str]:
 
 
 def _resolve_pdf(name: str) -> Path:
-    path = (PDF_DIR / name).resolve()
-    if path.parent != PDF_DIR or path.suffix.lower() != ".pdf" or not path.is_file():
-        raise FileNotFoundError(name)
-    return path
+    """Pick the PDF from the files in PDF_DIR; the given name is never used to build a path."""
+    for path in PDF_DIR.glob("*.pdf"):
+        if path.name == name and path.is_file():
+            return path
+    raise FileNotFoundError(name)
 
 
 def _extract_pages(path: Path) -> list[list[str]]:

@@ -55,7 +55,7 @@ function applyResetToNodes(prevNodes, typesByType) {
     const node = next[id];
     const reset = (typesByType[node.type] || {}).reset;
     if (!reset || (!Object.keys(reset.set).length && !reset.unset.length)) return;
-    const patch = { ...JSON.parse(JSON.stringify(reset.set)) };
+    const patch = structuredClone(reset.set);
     reset.unset.forEach(k => { patch[k] = undefined; });
     next[id] = { ...node, data: { ...node.data, ...patch } };
   });
@@ -304,13 +304,22 @@ async function openPathRequest(path) {
 //   onRunBlocked()            the server's pre-run check found errors
 //   onLiveChange(bool)        optional: a server run is alive (also while only Delays are left)
 
+// Deep equality of JSON values (key order ignored; undefined fields count as absent).
+function sameJson(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a).filter(k => a[k] !== undefined);
+  const kb = Object.keys(b).filter(k => b[k] !== undefined);
+  return ka.length === kb.length && ka.every(k => sameJson(a[k], b[k]));
+}
+
 // Changed/removed `data` fields between two snapshots of one node, as a
 // patch (removed -> undefined), or null if nothing changed.
 function dataPatch(prev, next) {
   const patch = {};
   let changed = false;
   Object.keys(next).forEach(k => {
-    if (JSON.stringify(next[k]) !== JSON.stringify(prev[k])) { patch[k] = next[k]; changed = true; }
+    if (!sameJson(next[k], prev[k])) { patch[k] = next[k]; changed = true; }
   });
   Object.keys(prev).forEach(k => {
     if (!(k in next)) { patch[k] = undefined; changed = true; }

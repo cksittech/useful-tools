@@ -363,7 +363,9 @@ def run_once(operation_id: str | None, fn, scope: str = ""):
             entry = {"event": threading.Event(), "result": None, "error": None, "at": time.time()}
             _operations[key] = entry
     if not is_owner:
-        logger.info("Duplicate operation %s — replaying the first result.", operation_id)
+        # Line breaks escaped so a crafted id can't forge log lines.
+        safe_id = operation_id.replace("\r", "\\r").replace("\n", "\\n")
+        logger.info("Duplicate operation %s — replaying the first result.", safe_id)
         entry["event"].wait()
         if entry["error"] is not None:
             raise entry["error"]
@@ -1992,7 +1994,7 @@ def editor_view(nodes, edges, running=False, run_state=None):
         issues = validate_workflow(nodes, edges)
     except Exception as e:
         logger.warning("editor_view could not validate: %s", e)
-        issues = [{"level": "error", "kind": "graph", "message": f"Pre-run check failed: {e}"}]
+        issues = [{"level": "error", "kind": "graph", "message": "Pre-run check failed; see the server log."}]
     try:
         ev = evaluate_all(nodes, edges)
         run_states = compute_run_states(nodes, edges, ev, running)
@@ -2014,7 +2016,7 @@ def editor_view(nodes, edges, running=False, run_state=None):
             fields = _node_fields(spec, node)
         except Exception as e:
             logger.warning("editor_view: node %s: %s", key, e)
-            d, body, fields = {"title": node.get("type"), "inputs": [], "outputs": []}, [{"kind": "error", "text": str(e)}], []
+            d, body, fields = {"title": node.get("type"), "inputs": [], "outputs": []}, [{"kind": "error", "text": "Node type error; see the server log."}], []
         st = run_states.get(node.get("id"), {"running": False, "passed": False})
         view[key] = {**d, "body": body, "fields": fields, "running": st["running"], "passed": st["passed"],
                      "hasError": bool(ev["errors"].get(key)), "waiting": waiting.get(node.get("id"), [])}
@@ -2145,29 +2147,29 @@ def build_generate_prompt(request, templates):
         "",
         "Rules:",
         "- Node ids are n1, n2, n3, ... A wire goes from an output port of one node to an input port of another;"
-        " from_port/to_port are port ids, not labels.",
+        + " from_port/to_port are port ids, not labels.",
         "- Ports are each type's inputs/outputs below. A type with ports() in its source derives them from data:"
-        ' Format and AI Node get one input per placeholder of content, id "<kind>:<name>"'
-        ' ({name} -> "string:name", <name> -> "number:name", [a,b] -> "select:a,b").',
+        + ' Format and AI Node get one input per placeholder of content, id "<kind>:<name>"'
+        + ' ({name} -> "string:name", <name> -> "number:name", [a,b] -> "select:a,b").',
         "- An input takes one wire unless it is in multiInputs. extraInputs/extraOutputs are wiring-only ports"
-        f' (Group/Wrapper links); "{TRIGGER_PORT_ID}" takes several wires.',
+        + f' (Group/Wrapper links); "{TRIGGER_PORT_ID}" takes several wires.',
         '- Use only these types. An AI Node (type "template") runs a saved definition picked by templateId;'
-        " its ports are listed with it. Never invent definitions.",
+        + " its ports are listed with it. Never invent definitions.",
         f'- An AI Node\'s or Wrapper\'s "{TRIGGER_PORT_ID}" input, besides the Group/Wrapper links, takes a signal:'
-        " any output wired there makes the node run only once that value arrives and is truthy.",
+        + " any output wired there makes the node run only once that value arrives and is truthy.",
         "- Read the notes of Group and Wrapper before using them; their port ids differ from the AI Node's.",
         f"- Layout: x, y = a card's top-left, y grows downward; every card is {GENERATE_NODE_WIDTH} wide. Inputs sit on"
-        f' the left edge and outputs on the right edge, but "{TRIGGER_PORT_ID}" is at the top center and'
-        f' "{GROUP_REF_PORT_ID}" / "{WRAPPER_REF_PORT_ID}" at the bottom center.',
+        + f' the left edge and outputs on the right edge, but "{TRIGGER_PORT_ID}" is at the top center and'
+        + f' "{GROUP_REF_PORT_ID}" / "{WRAPPER_REF_PORT_ID}" at the bottom center.',
         "  Place nodes by where their wires attach, so wires stay short and never run backwards: across a"
-        " left-to-right wire (output -> input) the target goes to the right; across a bottom-to-top wire"
-        f' ("{GROUP_REF_PORT_ID}" / "{WRAPPER_REF_PORT_ID}" -> "{TRIGGER_PORT_ID}") the target goes below —'
-        " a Group's members side by side in a row under the Group, each Wrapper's AI Node straight under its"
-        " Wrapper (same x). Other wires into such a row come from the left or from above.",
+        + " left-to-right wire (output -> input) the target goes to the right; across a bottom-to-top wire"
+        + f' ("{GROUP_REF_PORT_ID}" / "{WRAPPER_REF_PORT_ID}" -> "{TRIGGER_PORT_ID}") the target goes below —'
+        + " a Group's members side by side in a row under the Group, each Wrapper's AI Node straight under its"
+        + " Wrapper (same x). Other wires into such a row come from the left or from above.",
         f"  Card height = ceil(({GENERATE_CARD_CHROME} + {GENERATE_PORT_ROW_H} * max(inputs, outputs, 1)"
-        f" + max({GENERATE_MIN_BODY_HEIGHT}, bodyHeight)) / {GENERATE_GRID_SIZE}) * {GENERATE_GRID_SIZE},"
-        " counting the node's own ports as placed (not extraInputs/extraOutputs); bodyHeight is in its"
-        f" catalog entry. Leave at least 40 between cards and never let cards overlap.",
+        + f" + max({GENERATE_MIN_BODY_HEIGHT}, bodyHeight)) / {GENERATE_GRID_SIZE}) * {GENERATE_GRID_SIZE},"
+        + " counting the node's own ports as placed (not extraInputs/extraOutputs); bodyHeight is in its"
+        + f" catalog entry. Leave at least 40 between cards and never let cards overlap.",
         "- If part of the request can't be built with these types, build the rest and say what is missing in summary.",
         "- Write name and summary in the request's language.",
         "",
@@ -2501,7 +2503,7 @@ class WorkflowRunner:
         self.backend = backend
         self.poll_interval_ms = poll_interval_ms
         self.max_concurrent_runs = max_concurrent_runs
-        self.is_running = False
+        self.running = False
         self.stop_requested = False
         self.run_no = 0
         self.active_run = {"id": 0, "key": None, "controller": None}
@@ -2554,17 +2556,17 @@ class WorkflowRunner:
 
     # Nothing left that could change state (a stopped run's timers no-op — see schedule).
     def is_idle(self):
-        return not self.is_running and not self._tasks and (not self._timers or self.run_stopped())
+        return not self.running and not self._tasks and (not self._timers or self.run_stopped())
 
     async def run_workflow(self):
-        if self.is_running:
+        if self.running:
             return
         pre_run_errors = [i for i in validate_workflow(self.host.get_nodes(), self.host.get_edges()) if i["level"] == "error"]
         if pre_run_errors:
             self.host.log(None, f"run blocked — {len(pre_run_errors)} pre-run error(s)", "error")
             self.host.on_run_blocked(len(pre_run_errors))
             return
-        self.is_running = True
+        self.running = True
         self.stop_requested = False
         self.run_no += 1
         run_controller = AbortController()
@@ -2615,7 +2617,7 @@ class WorkflowRunner:
 
                 await _run_with_concurrency_limit(template_ids, self.max_concurrent_runs, run_one)
         finally:
-            self.is_running = False
+            self.running = False
             self.host.on_running_change(False)
             secs = f"{time.monotonic() - started_at:.1f}"
             self.host.log(None, f"run stopped after {secs}s" if self.stop_requested else f"run finished in {secs}s",
@@ -2636,7 +2638,7 @@ class WorkflowRunner:
         controller = self.active_run["controller"]
         if controller and not controller.aborted:
             controller.abort()
-            if not self.is_running:
+            if not self.running:
                 self.host.log(None, "stopped pending Delays", "warning")
         nodes = self.host.get_nodes()
         for node_id in js_keys(nodes):
@@ -2655,7 +2657,7 @@ class WorkflowRunner:
 
     def retry_node(self, node_id):
         node = self.host.get_nodes().get(node_id)
-        if not node or self.is_running:
+        if not node or self.running:
             return
         if jget(node["data"], "runStatus") in ("running", "starting"):
             return
@@ -2670,7 +2672,7 @@ class WorkflowRunner:
                 self._stop_job_soon(prev["jobId"])
         controller = AbortController()
         run = self.active_run
-        if self.is_running and run["controller"]:
+        if self.running and run["controller"]:
             if run["controller"].aborted:
                 controller.abort()
             else:
@@ -3032,7 +3034,7 @@ class Run:
     # workflow_running: run_workflow() is in progress or about to start (False
     # while only Delays are pending, and for a retry run).
     def snapshot(self, since=0):
-        workflow_running = self.runner.is_running or (self.status == "running" and not self.retry_node_id and self.runner.run_no == 0
+        workflow_running = self.runner.running or (self.status == "running" and not self.retry_node_id and self.runner.run_no == 0
                                                       and not self.host.blocked_count)
         return {**self.summary(), "workflow_running": workflow_running, "run_state": to_jsonable(self.runner.run_state),
                 "nodes": to_jsonable(self.host.nodes), "outputs": self.outputs(), "response": self.response(),

@@ -1,6 +1,7 @@
 # Saved data is personal (prompts, local paths); only the folders are kept.
 node_ai/*.json
 workflows/*.json
+tests/
 __pycache__/
 .claude/
 READONLYHERE.md

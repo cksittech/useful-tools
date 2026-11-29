@@ -9,7 +9,7 @@ const ROOT = path.join(__dirname, '..');
 
 function loadCommon() {
   // Browser globals common.js uses at call time; tests can replace e.g. `fetch` via C.__context.
-  const ctx = vm.createContext({ console, setTimeout, clearTimeout, crypto, AbortController, fetch: undefined });
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, crypto, AbortController, structuredClone, fetch: undefined });
   for (const file of ['data.js', 'common.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), ctx, { filename: file });
   }

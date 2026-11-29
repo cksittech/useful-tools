@@ -369,8 +369,8 @@ class NodeTypeLoaderTest(unittest.TestCase):
                                              "def body(node, view):\n    raise RuntimeError('body boom')\n"})
         self.assertIn("bad", types)
         view = common.editor_view({"b": node("b", "bad")}, [])
-        self.assertEqual(view["issues"][0]["message"], "Pre-run check failed: check boom")
-        self.assertEqual(view["nodes"]["b"]["body"], [{"kind": "error", "text": "body boom"}])
+        self.assertEqual(view["issues"][0]["message"], "Pre-run check failed; see the server log.")
+        self.assertEqual(view["nodes"]["b"]["body"], [{"kind": "error", "text": "Node type error; see the server log."}])
 
     def test_broken_or_duplicate_files_are_reported_not_fatal(self):
         types = self.load({"1_bad.py": "raise RuntimeError('boom')\n", "2_dup.py": "TYPE = 'group'\n", "3_none.py": "X = 1\n"})

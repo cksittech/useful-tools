@@ -78,7 +78,6 @@ node_plugin/    Plugin node types, one .py file per type
 node_ai/        Saved AI Nodes (JSON, one file each)
 workflows/      Saved workflows (JSON, one file each)
 lib/            React, ReactDOM, MUI, React Flow, Babel and others (bundled, no CDN)
-tests/          Tests
 ```
 
 ## Tech stack
@@ -168,7 +167,6 @@ node_plugin/    Tipos de nodo de plugin, un archivo .py por tipo
 node_ai/        AI Nodes guardados (JSON, un archivo cada uno)
 workflows/      Flujos de trabajo guardados (JSON, un archivo cada uno)
 lib/            React, ReactDOM, MUI, React Flow, Babel y otros (incluidos, sin CDN)
-tests/          Pruebas
 ```
 
 ## Tecnologías
@@ -258,7 +256,6 @@ node_plugin/    Tipos de nó de plugin, um arquivo .py por tipo
 node_ai/        AI Nodes salvos (JSON, um arquivo cada)
 workflows/      Fluxos de trabalho salvos (JSON, um arquivo cada)
 lib/            React, ReactDOM, MUI, React Flow, Babel e outros (incluídos, sem CDN)
-tests/          Testes
 ```
 
 ## Tecnologias

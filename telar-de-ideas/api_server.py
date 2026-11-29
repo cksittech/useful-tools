@@ -10,6 +10,7 @@
 # Start: $env:PYTHONDONTWRITEBYTECODE = "1"; uvicorn api_server:app --reload --host 127.0.0.1 --port 9014
 import ctypes
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -60,6 +61,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Frame-Options"] = "DENY"
     return response
 
 
@@ -83,12 +85,16 @@ async def validation_error(request: Request, exc: RequestValidationError):
 # per record. Only the folder and the stored fields differ.
 
 
-# Path of an existing record, else 404. Ids are digits/_ only, so "..\" can't leave the folder.
+# Path of an existing record, else 404. Ids are digits/_ only, and the resolved path
+# must still sit in folder, so "..\" can't leave it.
 def _existing_record_path(folder: Path, record_id: str, label: str) -> Path:
-    path = folder / f"{record_id}.json"
-    if not re.fullmatch(r"[0-9_]+", record_id) or not path.exists():
+    if not re.fullmatch(r"[0-9_]+", record_id):
         raise HTTPException(status_code=404, detail=f"{label} not found.")
-    return path
+    base = os.path.realpath(folder)
+    path = os.path.realpath(os.path.join(base, f"{record_id}.json"))
+    if not path.startswith(base + os.sep) or not os.path.exists(path):
+        raise HTTPException(status_code=404, detail=f"{label} not found.")
+    return Path(path)
 
 
 def _node_data(req: NodeSaveRequest) -> dict:

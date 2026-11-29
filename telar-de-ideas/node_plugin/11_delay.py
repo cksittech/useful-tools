@@ -1,6 +1,8 @@
 # Delay: re-fires its signal data.seconds after its input fires. Timed by the run
 # only, so mere wiring never starts a countdown; a newer signal replaces a wait still
 # in progress (run state "token"), and a wait can outlive the workflow loop.
+import math
+
 from common import UNDEFINED, is_number, jget, js_number_str, js_or, js_string, js_to_number, make_port, waiting_on_signal
 from data import BODY_H_M
 
@@ -47,7 +49,7 @@ def run_state(node, outs, running):
 def fire(node, ctx):
     r = ctx.runner
     seconds = js_to_number(jget(node["data"], "seconds"))
-    seconds = max(0.0, 0.0 if seconds != seconds else seconds)
+    seconds = max(0.0, 0.0 if math.isnan(seconds) else seconds)
     run_id = r.active_run["id"]
     state = r.state(node["id"])
     token = state.get("token", 0) + 1

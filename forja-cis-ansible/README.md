@@ -69,17 +69,17 @@ only Generate is disabled, with a note next to the button. The server keeps `sna
 ## Project structure
 
 ```
-index.html      UI
-data.js         UI constants
-common.js       UI helper functions
-api_server.py   API routes
-common.py       Server logic
-data.py         Server constants
+index.html        UI
+data.js           UI constants
+common.js         UI helper functions
+api_server.py     API routes
+common.py         Server logic
+data.py           Server constants
 requirements.txt  Python dependencies (pinned)
-documents/      CIS Benchmark PDFs (input; not included, see above)
-generated.json  Saved data: generated Ansible tasks, keyed by "<pdf>::<number>"
-snapshot/       Saved data: parsed PDFs and results per PDF, for viewing without the API server
-lib/            React, ReactDOM, MUI, Babel (bundled, no CDN)
+documents/        CIS Benchmark PDFs (input; not included, see above)
+generated.json    Saved data: generated Ansible tasks, keyed by "<pdf>::<number>"
+snapshot/         Saved data: parsed PDFs and results per PDF, for viewing without the API server
+lib/              React, ReactDOM, MUI, Babel (bundled, no CDN)
 ```
 
 ## Tech stack
@@ -161,17 +161,17 @@ solo se desactiva Generate, con una nota junto al botón. El servidor mantiene `
 ## Estructura del proyecto
 
 ```
-index.html      Interfaz de usuario
-data.js         Constantes de la interfaz
-common.js       Funciones auxiliares de la interfaz
-api_server.py   Rutas de la API
-common.py       Lógica del servidor
-data.py         Constantes del servidor
+index.html        Interfaz de usuario
+data.js           Constantes de la interfaz
+common.js         Funciones auxiliares de la interfaz
+api_server.py     Rutas de la API
+common.py         Lógica del servidor
+data.py           Constantes del servidor
 requirements.txt  Dependencias de Python (versiones fijadas)
-documents/      PDFs de CIS Benchmark (entrada; no incluidos, ver arriba)
-generated.json  Datos guardados: tareas de Ansible generadas, con la clave "<pdf>::<number>"
-snapshot/       Datos guardados: PDFs analizados y resultados por PDF, para ver sin el servidor de la API
-lib/            React, ReactDOM, MUI, Babel (incluidos, sin CDN)
+documents/        PDFs de CIS Benchmark (entrada; no incluidos, ver arriba)
+generated.json    Datos guardados: tareas de Ansible generadas, con la clave "<pdf>::<number>"
+snapshot/         Datos guardados: PDFs analizados y resultados por PDF, para ver sin el servidor de la API
+lib/              React, ReactDOM, MUI, Babel (incluidos, sin CDN)
 ```
 
 ## Tecnologías
@@ -253,17 +253,17 @@ apenas o Generate fica desativado, com um aviso ao lado do botão. O servidor ma
 ## Estrutura do projeto
 
 ```
-index.html      Interface
-data.js         Constantes da interface
-common.js       Funções auxiliares da interface
-api_server.py   Rotas da API
-common.py       Lógica do servidor
-data.py         Constantes do servidor
+index.html        Interface
+data.js           Constantes da interface
+common.js         Funções auxiliares da interface
+api_server.py     Rotas da API
+common.py         Lógica do servidor
+data.py           Constantes do servidor
 requirements.txt  Dependências Python (versões fixadas)
-documents/      PDFs do CIS Benchmark (entrada; não incluídos, veja acima)
-generated.json  Dados salvos: tarefas Ansible geradas, com a chave "<pdf>::<number>"
-snapshot/       Dados salvos: PDFs analisados e resultados por PDF, para ver sem o servidor da API
-lib/            React, ReactDOM, MUI, Babel (incluídos, sem CDN)
+documents/        PDFs do CIS Benchmark (entrada; não incluídos, veja acima)
+generated.json    Dados salvos: tarefas Ansible geradas, com a chave "<pdf>::<number>"
+snapshot/         Dados salvos: PDFs analisados e resultados por PDF, para ver sem o servidor da API
+lib/              React, ReactDOM, MUI, Babel (incluídos, sem CDN)
 ```
 
 ## Tecnologias
